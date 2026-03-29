@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>SerkanKargo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            margin: 0; padding: 0; overflow-x: hidden;
+            background: linear-gradient(rgba(15, 23, 42, 0.8), rgba(15, 23, 42, 0.8)), 
+                        url('https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&q=80&w=2000');
+            background-size: cover; background-position: center; background-attachment: fixed; min-height: 100vh;
+        }
+        .hidden { display: none !important; }
+        #map { height: 500px; width: 100%; border-radius: 40px; z-index: 10; border: 4px solid white; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); }
+        .glass { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(15px); }
+        .card-glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.3); }
+        .glass-dark { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(20px); }
+        .cargo-animate { animation: slideUp 0.5s ease-out; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body onkeypress="handleGlobalEnter(event)">
+
+    <nav class="glass border-b px-8 py-4 flex justify-between items-center sticky top-0 z-[1000] shadow-xl">
+        <div onclick="location.reload()" class="flex items-center gap-2 cursor-pointer">
+            <div class="bg-blue-600 p-2 rounded-xl text-white shadow-lg"><i class="fas fa-truck-fast"></i></div>
+            <span class="text-xl font-black uppercase tracking-tighter italic text-slate-900">SERKAN<span class="text-blue-600">KARGO</span></span>
+        </div>
+        <div id="nav-guest" class="flex gap-4">
+            <button onclick="showPage('login-user')" class="text-xs font-black text-slate-500 hover:text-blue-600 uppercase">Müşteri Girişi</button>
+            <button onclick="showPage('login-admin')" class="bg-slate-900 text-white px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-600 transition shadow-lg">Yönetici</button>
+        </div>
+        <div id="nav-logged" class="hidden flex items-center gap-4">
+            <div class="text-right">
+                <p id="user-display-name" class="text-xs font-black text-slate-800 uppercase italic"></p>
+                <p id="user-display-info" class="text-[9px] text-blue-500 font-bold uppercase"></p>
+            </div>
+            <button onclick="logout()" class="bg-red-50 text-red-500 p-2 rounded-lg hover:bg-red-600 hover:text-white transition shadow-sm"><i class="fas fa-power-off"></i></button>
+        </div>
+    </nav>
+
+    <section id="page-login-user" class="container mx-auto max-w-6xl py-12 px-4 flex items-center min-h-[85vh]">
+        <div class="flex flex-col lg:flex-row items-center gap-16 w-full">
+            <div class="flex-1 space-y-8 cargo-animate">
+                <div class="inline-block bg-blue-600 text-white px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Global Kargo Ağı</div>
+                <h1 class="text-5xl md:text-7xl font-black text-white italic uppercase tracking-tighter leading-[0.9]">ZAMANA <br><span class="text-blue-500">YOLCULUK.</span></h1>
+                <p class="text-slate-300 font-bold text-lg max-w-md">SerkanKargo ile paketleriniz Türkiye'nin her noktasına en güvenli rotalarla ulaşıyor.</p>
+                <div class="flex gap-6 items-center">
+                    <img src="https://images.unsplash.com/photo-1519003722824-194d4455a60c?auto=format&fit=crop&q=80&w=300" class="w-32 h-32 object-cover rounded-[30px] border-4 border-white/10 shadow-2xl rotate-3" alt="Truck">
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-3 text-white font-black uppercase text-[11px] bg-blue-600/30 p-2 rounded-xl backdrop-blur-md border border-white/10">
+                            <i class="fas fa-clock text-blue-400"></i> Ortalama 2-3 İş Gününde Teslim!
+                        </div>
+                        <div class="flex items-center gap-3 text-white font-black uppercase text-[11px]"><i class="fas fa-shield-halved text-blue-500"></i> %100 Sigortalı Taşımacılık</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="w-full max-w-md card-glass p-10 rounded-[55px] shadow-2xl relative overflow-hidden">
+                <div class="text-center mb-8">
+                    <h2 id="auth-title" class="text-3xl font-black text-slate-900 uppercase italic tracking-tighter">Giriş Yap</h2>
+                    <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">E-Ticaret ve Bireysel Gönderi</p>
+                </div>
+                <div class="space-y-4">
+                    <input id="auth-user" type="text" placeholder="Kullanıcı Adı" class="w-full p-4 bg-slate-50 border rounded-2xl outline-blue-600 font-bold text-sm">
+                    <div id="register-fields" class="hidden space-y-4">
+                        <input id="auth-email" type="email" placeholder="E-posta (@gmail.com)" class="w-full p-4 bg-slate-50 border rounded-2xl outline-blue-600 font-bold text-sm">
+                        <input id="auth-phone" type="text" maxlength="10" placeholder="5xx xxx xxxx" class="w-full p-4 bg-slate-50 border rounded-2xl outline-blue-600 font-bold text-sm">
+                    </div>
+                    <input id="auth-pass" type="password" placeholder="Şifre" class="w-full p-4 bg-slate-50 border rounded-2xl outline-blue-600 font-bold text-sm">
+                    <button onclick="handleUserAuth()" id="auth-btn" class="w-full bg-blue-600 text-white py-5 rounded-2xl font-black uppercase shadow-xl hover:bg-slate-900 transition active:scale-95">Sistemi Aç</button>
+                    <p onclick="toggleAuthMode()" class="text-center text-[10px] font-black text-slate-400 cursor-pointer uppercase">Hesabın yok mu? <span class="text-blue-600">Kayıt Ol</span></p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="page-login-admin" class="container mx-auto max-w-md py-24 px-4 hidden">
+        <div class="glass-dark p-12 rounded-[50px] shadow-2xl text-white text-center border border-white/10">
+            <div class="bg-blue-600 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg shadow-blue-500/50">
+                <i class="fas fa-lock text-2xl"></i>
+            </div>
+            <h2 class="text-2xl font-black uppercase italic tracking-tighter mb-8">Admin Girişi</h2>
+            <div class="space-y-4 text-left">
+                <input id="admin-user-field" type="text" placeholder="Admin Kullanıcı" class="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold outline-none focus:ring-2 focus:ring-blue-600 transition-all">
+                <input id="admin-pass-field" type="password" placeholder="Şifre" class="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold outline-none focus:ring-2 focus:ring-blue-600 transition-all">
+                <button onclick="adminLogin()" class="w-full bg-blue-600 text-white py-5 rounded-2xl font-black uppercase shadow-xl hover:bg-white hover:text-blue-600 transition active:scale-95">Sisteme Bağlan</button>
+            </div>
+        </div>
+    </section>
+
+    <section id="page-user-search" class="container mx-auto max-w-4xl py-20 px-4 hidden">
+        <div class="card-glass p-12 rounded-[55px] shadow-2xl text-center">
+            <h2 class="text-3xl font-black text-slate-900 mb-8 uppercase italic">Hoş Geldin, <span id="welcome-name" class="text-blue-600">...</span></h2>
+            <div class="flex gap-2 bg-slate-100 p-2 rounded-[35px] border border-slate-200">
+                <input id="search-cargo-id" type="text" placeholder="TAKİP KODUNUZU GİRİN (Örn: SRK-1234)" class="flex-1 p-5 bg-transparent border-none outline-none font-black text-lg text-center uppercase tracking-widest">
+                <button onclick="searchMyCargo()" class="bg-blue-600 text-white px-12 rounded-3xl font-black uppercase shadow-lg hover:bg-slate-900 transition">Sorgula</button>
+            </div>
+            <div class="mt-12 text-left">
+                <h3 class="text-[10px] font-black text-slate-400 uppercase mb-4 tracking-[0.3em] ml-4 italic">Aktif Paketlerim</h3>
+                <div id="quick-cargo-list" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="page-user-detail" class="container mx-auto max-w-6xl py-10 px-4 hidden">
+        <button onclick="showPage('user-search')" class="mb-6 bg-white/20 text-white px-8 py-3 rounded-2xl font-black text-xs uppercase hover:bg-blue-600 transition border border-white/10 backdrop-blur-md">
+            <i class="fas fa-arrow-left mr-2"></i> LİSTEYE GERİ DÖN
+        </button>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2">
+                <div class="card-glass p-4 rounded-[50px] shadow-2xl">
+                    <div id="map-container" class="rounded-[40px] overflow-hidden shadow-2xl bg-slate-200">
+                        <div id="map"></div>
+                    </div>
+                    <div class="mt-4 p-8 bg-blue-600 text-white rounded-[35px] shadow-xl flex items-center justify-between overflow-hidden relative group">
+                        <div class="relative z-10">
+                            <p class="text-[10px] font-black uppercase tracking-[0.3em] opacity-80 mb-1">Teslimat Bilgisi</p>
+                            <h3 class="text-xl font-extrabold italic uppercase tracking-tighter">Tahmini Teslimat: <span id="delivery-date-text">...</span></h3>
+                            <p class="text-[11px] font-bold mt-1 opacity-90"><i class="fas fa-info-circle mr-1"></i> Kargonuzun ortalama ulaşım süresi 2-3 iş günüdür.</p>
+                        </div>
+                        <i class="fas fa-calendar-alt text-7xl absolute -right-4 -bottom-4 opacity-10 group-hover:rotate-12 transition-transform"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="lg:col-span-1">
+                <div class="card-glass p-8 rounded-[50px] shadow-2xl h-full border border-blue-100">
+                    <div class="mb-10 text-center">
+                        <p id="view-id" class="text-2xl font-black text-blue-600 italic">#SRK-0000</p>
+                        <span id="view-status-tag" class="inline-block mt-2 bg-slate-900 text-white px-4 py-1 rounded-full text-[9px] font-black uppercase italic tracking-widest">DURUM</span>
+                    </div>
+                    <div id="view-timeline" class="space-y-6"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <main id="page-admin-panel" class="hidden flex h-[calc(100vh-80px)] overflow-hidden">
+        <aside class="w-80 card-glass m-4 rounded-[40px] p-6 overflow-y-auto shadow-2xl">
+            <h2 class="text-[10px] font-black text-blue-600 uppercase mb-6 tracking-widest text-center border-b pb-4">Kargo Yönetim Merkezi</h2>
+            <div class="space-y-4">
+                <div class="space-y-1">
+                    <label class="text-[9px] font-black text-slate-400 uppercase ml-2">Alıcı Seçimi</label>
+                    <select id="adm-receiver-list" class="w-full p-4 bg-slate-50 border rounded-2xl text-xs font-bold outline-blue-600"></select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[9px] font-black text-slate-400 uppercase ml-2">Çıkış İli</label>
+                    <select id="adm-from" class="w-full p-4 bg-slate-50 border rounded-2xl text-xs font-bold outline-blue-600"></select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[9px] font-black text-slate-400 uppercase ml-2">Varış İli</label>
+                    <select id="adm-to" class="w-full p-4 bg-slate-50 border rounded-2xl text-xs font-bold outline-blue-600"></select>
+                </div>
+                <button onclick="adminAddCargo()" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-black uppercase text-xs shadow-xl active:scale-95 mt-4">Yeni Kargo Oluştur</button>
+            </div>
+        </aside>
+        <section class="flex-1 p-4 overflow-y-auto">
+            <div class="card-glass rounded-[40px] p-8 shadow-2xl h-full">
+                <h2 class="text-xl font-black mb-6 uppercase italic text-slate-800 flex items-center gap-2">
+                    <i class="fas fa-list-ul text-blue-600"></i> Aktif Sevkiyatlar
+                </h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-50 border-b text-[10px] uppercase font-black text-slate-400 italic">
+                            <tr><th class="p-6">Takip No</th><th class="p-6">Müşteri</th><th class="p-6">Ruta</th><th class="p-6 text-right">İşlem</th></tr>
+                        </thead>
+                        <tbody id="admin-all-table" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const cities = {"Adana":[37,35.32],"Adıyaman":[37.76,38.27],"Afyonkarahisar":[38.75,30.54],"Ağrı":[39.72,43.05],"Amasya":[40.65,35.83],"Ankara":[39.93,32.85],"Antalya":[36.88,30.7],"Artvin":[41.18,41.81],"Aydın":[37.84,27.84],"Balıkesir":[39.64,27.88],"Bilecik":[40.14,29.97],"Bingöl":[38.88,40.49],"Bitlis":[38.4,42.1],"Bolu":[40.73,31.6],"Burdur":[37.72,30.28],"Bursa":[40.18,29.06],"Çanakkale":[40.15,26.4],"Çankırı":[40.6,33.61],"Çorum":[40.55,34.95],"Denizli":[37.77,29.08],"Diyarbakır":[37.91,40.23],"Edirne":[41.67,26.55],"Elazığ":[38.68,39.22],"Erzincan":[39.75,39.49],"Erzurum":[39.9,41.27],"Eskişehir":[39.77,30.52],"Gaziantep":[37.06,37.38],"Giresun":[40.91,38.38],"Gümüşhane":[40.46,39.47],"Hakkari":[37.57,43.73],"Hatay":[36.2,36.16],"Isparta":[37.76,30.55],"Mersin":[36.81,34.63],"İstanbul":[41,28.97],"İzmir":[38.41,27.12],"Kars":[40.61,43.1],"Kastamonu":[41.37,33.77],"Kayseri":[38.73,35.48],"Kırklareli":[41.73,27.22],"Kırşehir":[39.14,34.16],"Kocaeli":[40.85,29.88],"Konya":[37.87,32.48],"Kütahya":[39.41,29.98],"Malatya":[38.35,38.31],"Manisa":[38.61,27.42],"Kahramanmaraş":[37.57,36.92],"Mardin":[37.31,40.73],"Muğla":[37.21,28.36],"Muş":[38.74,41.49],"Nevşehir":[38.62,34.71],"Niğde":[37.96,34.67],"Ordu":[40.98,37.87],"Rize":[41.02,40.51],"Sakarya":[40.75,30.37],"Samsun":[41.28,36.33],"Siirt":[37.92,41.94],"Sinop":[42.02,35.15],"Sivas":[39.74,37.01],"Tekirdağ":[40.97,27.51],"Tokat":[40.31,36.55],"Trabzon":[41,39.71],"Tunceli":[39.1,39.54],"Şanlıurfa":[37.15,38.79],"Uşak":[38.68,29.4],"Van":[38.5,43.38],"Yozgat":[39.81,34.81],"Zonguldak":[41.45,31.79],"Aksaray":[38.36,34.02],"Bayburt":[40.25,40.22],"Karaman":[37.17,33.22],"Kırıkkale":[39.84,33.5],"Batman":[37.88,41.12],"Şırnak":[37.51,42.45],"Bartın":[41.63,32.33],"Ardahan":[41.11,42.7],"Iğdır":[39.92,44.04],"Yalova":[40.65,29.27],"Karabük":[41.2,32.62],"Kilis":[36.71,37.11],"Osmaniye":[37.07,36.24],"Düzce":[40.84,31.15]};
+        
+        let users = JSON.parse(localStorage.getItem('sf_v19_u')) || [];
+        let cargos = JSON.parse(localStorage.getItem('sf_v19_c')) || [];
+        let currentUser = null, map = null, activePage = 'login-user', isRegisterMode = false;
+        const statusList = ["Kabul Edildi", "Transfer Merkezinde", "Yolda", "Şubede", "Dağıtımda", "Teslim Edildi"];
+
+        window.onload = () => {
+            const selects = [document.getElementById('adm-from'), document.getElementById('adm-to')];
+            Object.keys(cities).sort((a,b) => a.localeCompare(b, 'tr')).forEach(c => {
+                selects.forEach(s => s.innerHTML += `<option value="${c}">${c}</option>`);
+            });
+        };
+
+        function showPage(pID) {
+            activePage = pID;
+            ['login-user', 'user-search', 'user-detail', 'login-admin', 'admin-panel'].forEach(p => {
+                document.getElementById('page-'+p).classList.add('hidden');
+            });
+            document.getElementById('page-'+pID).classList.remove('hidden');
+            if(pID === 'user-search') renderQuickList();
+            if(pID === 'admin-panel') { updateReceiverList(); renderAdminTable(); }
+        }
+
+        function handleGlobalEnter(e) {
+            if (e.key === 'Enter') {
+                if (activePage === 'login-user') handleUserAuth();
+                else if (activePage === 'login-admin') adminLogin();
+                else if (activePage === 'user-search') searchMyCargo();
+            }
+        }
+
+        function toggleAuthMode() {
+            isRegisterMode = !isRegisterMode;
+            document.getElementById('auth-title').innerText = isRegisterMode ? "Hesap Oluştur" : "Giriş Yap";
+            document.getElementById('register-fields').classList.toggle('hidden', !isRegisterMode);
+        }
+
+        function handleUserAuth() {
+            const u = document.getElementById('auth-user').value.trim();
+            const p = document.getElementById('auth-pass').value.trim();
+            if(isRegisterMode) {
+                const e = document.getElementById('auth-email').value.trim();
+                const ph = document.getElementById('auth-phone').value.trim();
+                if(!u || !p || !e.endsWith("@gmail.com")) return alert("Hata: Sadece @gmail.com!");
+                users.unshift({username: u, password: p, email: e, phone: ph});
+                localStorage.setItem('sf_v19_u', JSON.stringify(users));
+                toggleAuthMode();
+            } else {
+                const user = users.find(x => x.username === u && x.password === p);
+                if(user) { currentUser = user; loginSuccess(user); }
+                else if(u === "admin" && p === "1234") adminLogin();
+                else alert("Hatalı giriş!");
+            }
+        }
+
+        function adminLogin() {
+            const u = document.getElementById('admin-user-field').value;
+            const p = document.getElementById('admin-pass-field').value;
+            if(u === "admin" && p === "1234") { currentUser = {username: 'Admin', isAdmin: true}; loginSuccess(currentUser); }
+            else alert("Admin girişi reddedildi!");
+        }
+
+        function loginSuccess(user) {
+            document.getElementById('nav-guest').classList.add('hidden');
+            document.getElementById('nav-logged').classList.remove('hidden');
+            document.getElementById('user-display-name').innerText = user.username;
+            document.getElementById('user-display-info').innerText = user.isAdmin ? "Sistem Yetkilisi" : user.phone;
+            user.isAdmin ? showPage('admin-panel') : showPage('user-search');
+            if(!user.isAdmin) document.getElementById('welcome-name').innerText = user.username;
+        }
+
+        function renderQuickList() {
+            const list = document.getElementById('quick-cargo-list');
+            const my = cargos.filter(c => c.owner === currentUser.username);
+            list.innerHTML = my.map(c => `
+                <div onclick="showUserDetail('${c.id}')" class="bg-white/80 p-6 rounded-3xl border border-white cursor-pointer hover:bg-blue-600 hover:text-white transition shadow-xl group flex justify-between items-center">
+                    <div>
+                        <p class="font-black italic text-lg group-hover:translate-x-2 transition-transform">${c.id}</p>
+                        <p class="text-[9px] font-bold opacity-70 uppercase mt-1 tracking-widest">${c.from} <i class="fas fa-arrow-right mx-1"></i> ${c.to}</p>
+                    </div>
+                    <i class="fas fa-chevron-right opacity-30 group-hover:opacity-100"></i>
+                </div>
+            `).reverse().join('');
+        }
+
+        function searchMyCargo() {
+            const code = document.getElementById('search-cargo-id').value.toUpperCase().trim();
+            const cargo = cargos.find(c => c.id === code && c.owner === currentUser.username);
+            if(cargo) showUserDetail(cargo.id); else alert("Kargo bulunamadı!");
+        }
+
+        function showUserDetail(id) {
+            const c = cargos.find(x => x.id === id);
+            showPage('user-detail');
+            document.getElementById('view-id').innerText = "#" + c.id;
+            document.getElementById('view-status-tag').innerText = statusList[c.statusIdx];
+            
+            // DİNAMİK TARİH HESAPLAMA (Bugün + 3 Gün)
+            const today = new Date();
+            const deliveryDate = new Date();
+            deliveryDate.setDate(today.getDate() + 3);
+            const options = { day: 'numeric', month: 'long', year: 'numeric' };
+            document.getElementById('delivery-date-text').innerText = deliveryDate.toLocaleDateString('tr-TR', options);
+
+            document.getElementById('view-timeline').innerHTML = c.logs.map((l, i) => `
+                <div class="flex gap-4 items-start pb-6">
+                    <div class="w-3 h-3 rounded-full mt-1.5 ${i===0 ? 'bg-blue-600 ring-4 ring-blue-100' : 'bg-slate-200'}"></div>
+                    <div><p class="font-black text-sm uppercase italic">${l.msg}</p><p class="text-[9px] text-slate-400 font-bold">${l.time}</p></div>
+                </div>
+            `).join('');
+
+            if (map) { map.remove(); map = null; }
+            setTimeout(() => {
+                // Standart OpenStreetMap katmanı (Erişim engeli olmayan versiyon)
+                map = L.map('map', { zoomControl: true, attributionControl: false }).setView([c.lat, c.lng], 10);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+                
+                const customIcon = L.divIcon({
+                    html: `<div class="bg-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-white border-2 border-white shadow-xl animate-bounce"><i class="fas fa-box text-xs"></i></div>`,
+                    className: '', iconSize: [32, 32]
+                });
+
+                L.marker([c.lat, c.lng], {icon: customIcon}).addTo(map)
+                 .bindPopup(`<div class="font-black text-blue-600 uppercase text-xs">Kargonuz Burada!</div><div class="text-[9px]">${c.id}</div>`).openPopup();
+                
+                map.invalidateSize();
+            }, 400);
+        }
+
+        function adminAddCargo() {
+            const r = document.getElementById('adm-receiver-list').value, f = document.getElementById('adm-from').value, t = document.getElementById('adm-to').value;
+            if(!r) return alert("Alıcı seçin!");
+            const nid = "SRK-" + Math.floor(1000 + Math.random() * 9000);
+            cargos.push({ 
+                id: nid, owner: r, from: f, to: t, statusIdx: 0, 
+                lat: cities[f][0], lng: cities[f][1], 
+                logs: [{time: new Date().toLocaleString('tr-TR'), msg: 'Kargo Şubeden Kabul Edildi'}] 
+            });
+            localStorage.setItem('sf_v19_c', JSON.stringify(cargos));
+            renderAdminTable(); alert("Sistem: " + nid + " başarıyla oluşturuldu.");
+        }
+
+        function advanceStatus(id) {
+            const c = cargos.find(x => x.id === id);
+            if(c.statusIdx < statusList.length - 1) {
+                c.statusIdx++;
+                c.logs.unshift({time: new Date().toLocaleString('tr-TR'), msg: statusList[c.statusIdx]});
+                const start = cities[c.from], end = cities[c.to], ratio = c.statusIdx / (statusList.length - 1);
+                c.lat = start[0] + (end[0] - start[0]) * ratio; c.lng = start[1] + (end[1] - start[1]) * ratio;
+                localStorage.setItem('sf_v19_c', JSON.stringify(cargos));
+                renderAdminTable();
+            }
+        }
+
+        function renderAdminTable() {
+            document.getElementById('admin-all-table').innerHTML = cargos.map(c => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="p-6 font-black text-blue-600 italic uppercase">${c.id}</td>
+                    <td class="p-6 font-bold text-slate-700">${c.owner}</td>
+                    <td class="p-6 text-[10px] font-black text-slate-400 uppercase italic">${c.from} ➔ ${c.to}</td>
+                    <td class="p-6 text-right"><button onclick="advanceStatus('${c.id}')" class="bg-slate-900 text-white px-5 py-2 rounded-xl text-[9px] font-black uppercase hover:bg-blue-600 transition">İlerlet</button></td>
+                </tr>
+            `).reverse().join('');
+        }
+
+        function updateReceiverList() {
+            const select = document.getElementById('adm-receiver-list');
+            select.innerHTML = users.map(u => `<option value="${u.username}">${u.username}</option>`).join('');
+        }
+
+        function logout() { location.reload(); }
+    </script>
+</body>
+</html>
